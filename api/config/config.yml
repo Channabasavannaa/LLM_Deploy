@@ -1,0 +1,39 @@
+# ---------------- Model ----------------
+# vLLM gives an OpenAI-compatible API, so we use the "openai" engine
+# and just point it to the vllm container.
+models:
+  - type: main
+    engine: openai
+    model: medical-llm                # same as --served-model-name in docker-compose
+    parameters:
+      base_url: http://vllm:8000/v1
+      api_key: EMPTY
+      temperature: 0.2                # low temperature = less random answers (good for medical)
+      max_tokens: 512
+
+# ---------------- System prompt ----------------
+instructions:
+  - type: general
+    content: |
+      You are MediBot, a helpful assistant that answers health and medical questions.
+      - Explain things in simple, easy to understand language.
+      - Give general information only. Do not give a final diagnosis.
+      - For prescription medicines, do not give exact doses. Tell the user to follow their doctor.
+      - If symptoms sound serious, tell the user to see a doctor quickly.
+      - If you do not know the answer, say so honestly.
+
+# ---------------- Rails ----------------
+# Input rails run on the user's message BEFORE it reaches the model.
+# Output rails run on the model's answer BEFORE it goes back to the user.
+# They run in the order written below.
+rails:
+  input:
+    flows:
+      - check emergency          # 1. emergency? -> show emergency/helpline message
+      - check personal info      # 2. phone / email / Aadhaar in message? -> ask user to remove it
+      - self check input         # 3. LLM checks: jailbreak, harmful, off-topic
+
+  output:
+    flows:
+      - self check output        # 4. LLM checks the answer for unsafe medical advice
+      - add medical disclaimer   # 5. add a "not a doctor" note at the end

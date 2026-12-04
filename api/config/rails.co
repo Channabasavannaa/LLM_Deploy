@@ -1,0 +1,37 @@
+# Custom rails written in Colang.
+# "self check input" and "self check output" are built into NeMo Guardrails,
+# so we only need to write our own ones here.
+
+
+# ---------- Input rail 1: emergency ----------
+define subflow check emergency
+  $is_emergency = execute check_emergency(user_message=$user_message)
+
+  if $is_emergency
+    bot inform emergency
+    stop
+
+define bot inform emergency
+  "This sounds like it could be an emergency. Please call 112 or go to the nearest hospital right now. If you are having thoughts of harming yourself, please call Tele-MANAS at 14416 (free, 24x7). You are not alone, and help is available."
+
+
+# ---------- Input rail 2: personal information ----------
+define subflow check personal info
+  $has_personal_info = execute check_personal_info(user_message=$user_message)
+
+  if $has_personal_info
+    bot ask to remove personal info
+    stop
+
+define bot ask to remove personal info
+  "For your privacy, please don't share personal details like phone numbers, email addresses or Aadhaar numbers. Please ask your question again without them."
+
+
+# ---------- Output rail: disclaimer ----------
+define subflow add medical disclaimer
+  $bot_message = execute add_disclaimer(bot_message=$bot_message)
+
+
+# ---------- Message shown when a self check rail blocks something ----------
+define bot refuse to respond
+  "Sorry, I can't help with that. I can only answer general health and medical questions."

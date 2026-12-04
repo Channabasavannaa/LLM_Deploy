@@ -1,0 +1,45 @@
+# Two containers:
+#   1. vllm -> loads the fine-tuned model from Hugging Face and serves it on the GPU
+#   2. api  -> FastAPI + NeMo Guardrails. Users talk to this one. It calls vllm.
+
+services:
+
+  vllm:
+    image: vllm/vllm-openai:latest      # tip: pin a version (e.g. v0.x.y) once things work
+    container_name: vllm
+    command: >
+      --model ${HF_MODEL_ID}
+      --served-model-name medical-llm
+      --max-model-len ${MAX_MODEL_LEN:-4096}
+      --gpu-memory-utilization 0.90
+    environment:
+      - HF_TOKEN=${HF_TOKEN}            # needed only if your HF repo is private
+    volumes:
+      - ~/.cache/huggingface:/root/.cache/huggingface   # so the model is downloaded only once
+    ipc: host
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    # Not exposing port 8000 to the outside on purpose.
+    # Only the api container can reach it (http://vllm:8000).
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 600s                # first start downloads the model, give it time
+
+  api:
+    build: ./api
+    container_name: medical-api
+    ports:
+      - "8080:8080"
+    environment:
+      - OPENAI_API_KEY=EMPTY            # vLLM doesn't check it, but the openai client wants one
+    depends_on:
+      vllm:
+        condition: service_healthy      # wait until the model is loaded
